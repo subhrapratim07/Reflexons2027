@@ -1,15 +1,28 @@
-/* REFLEXONS '27 — V22 independent wheel and mouse-pointer controller.
+/* REFLEXONS '27 — V35 smooth scrolling; native cursor only.
    The website's background pause switch controls the background, not input.
    OS reduced-motion preference remains respected. No external libraries. */
 (function () {
   'use strict';
   if (window.ReflexonsMotionV22) return;
+  const updateTabTheme=()=>{
+    const markup='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64"><rect width="64" height="64" rx="9" fill="#df1926"/><text x="32" y="48" font-size="46" font-weight="900" text-anchor="middle" fill="#fff" font-family="Arial Black,Arial,sans-serif">R</text></svg>';
+    const icon=document.querySelector('link[rel="icon"]')||document.createElement('link');
+    icon.rel='icon';icon.type='image/svg+xml';
+    icon.href='data:image/svg+xml,'+encodeURIComponent(markup);
+    if(!icon.isConnected)document.head.appendChild(icon);
+    const theme=document.querySelector('meta[name="theme-color"]');
+    if(theme)theme.content='#0b0b0d';
+  };
+  updateTabTheme();
 
   function start() {
     const root = document.documentElement;
     const scroller = document.scrollingElement || root;
     const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-    const max = () => Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    let scrollMax=0;
+    const measureMax=()=>{scrollMax=Math.max(0,scroller.scrollHeight-scroller.clientHeight);};
+    measureMax();
+    const max = () => scrollMax;
     const clamp = y => Math.max(0, Math.min(max(), y));
 
     const css = document.createElement('style');
@@ -21,40 +34,7 @@
       @media (prefers-reduced-motion: reduce) {
         html { scroll-behavior: auto !important; }
       }
-      #rx-cursor-v22 {
-        position: fixed !important;
-        left: 0 !important; top: 0 !important;
-        width: 26px; height: 26px;
-        pointer-events: none !important;
-        z-index: 2147483000 !important;
-        opacity: 0;
-        transform: translate3d(-50px,-50px,0);
-        will-change: transform;
-        transition: opacity 120ms ease;
-      }
-      #rx-cursor-v22.is-visible { opacity: 1; }
-      #rx-cursor-v22 .rx-cursor-core {
-        position: absolute; left: 50%; top: 50%;
-        width: 10px; height: 10px;
-        border-radius: 50%;
-        background: #f1d8ff;
-        box-shadow: 0 0 6px #e2afff, 0 0 16px #bc78ff;
-        transform: translate(-50%,-50%);
-      }
-      #rx-cursor-v22 .rx-cursor-ring {
-        position: absolute; inset: 0;
-        border: 1px solid #d6a5ff;
-        border-radius: 50%;
-        box-shadow: 0 0 10px #b87aff55;
-        transform: scale(.88);
-        transition: transform 160ms ease, opacity 160ms ease;
-      }
-      #rx-cursor-v22.is-link .rx-cursor-ring { transform: scale(1.45); }
-      #rx-cursor-v22.is-down .rx-cursor-ring { transform: scale(.55); }
-      @media (prefers-reduced-motion: reduce) {
-        #rx-cursor-v22, #rx-cursor-v22 .rx-cursor-ring { transition: none; }
-        #rx-cursor-v22 .rx-cursor-ring { display: none; }
-      }
+      #rx-cursor-v22, .rx-pointer {display:none!important;}
     `;
     document.head.appendChild(css);
 
@@ -81,7 +61,7 @@
       wheelRAF = 0;
       if (reduced.matches || document.body.classList.contains('loading') ||
           document.querySelector('dialog[open]')) { stop(); return; }
-      const dt = previous ? Math.min(40, now - previous) : 16;
+      const dt = previous ? Math.min(50, now - previous) : 16;
       previous = now;
       target = clamp(target);
       const remaining = target - y;
@@ -91,8 +71,9 @@
         return;
       }
       // Frame-rate independent easing. Do not reset on layout/scroll events.
-      y += remaining * (1 - Math.exp(-dt / 135));
-      scroller.scrollTop = Math.round(clamp(y));
+      y += remaining * (1 - Math.exp(-dt / 105));
+      const nextY=Math.round(clamp(y));
+      if(Math.abs(scroller.scrollTop-nextY)>.5)scroller.scrollTop=nextY;
       wheelRAF = requestAnimationFrame(animateWheel);
     }
     function onWheel(e) {
@@ -102,6 +83,12 @@
           document.querySelector('dialog[open]') || nested(e)) {
         stop(); return;
       }
+      // Pixel-precise touchpads already provide native momentum.
+      // Only coarse, discrete wheel notches should receive custom easing.
+      const raw=Math.abs(e.deltaY);
+      const coarse=e.deltaMode!==0||(Number.isInteger(raw)&&raw>=50&&(raw%100===0||raw%120===0||raw%53===0));
+      if(!coarse){stop();return;}
+      measureMax();
       const delta = e.deltaY * (e.deltaMode === 1 ? 16 :
         e.deltaMode === 2 ? window.innerHeight : 1);
       const direction = Math.sign(delta);
@@ -124,82 +111,22 @@
     window.addEventListener('touchstart', stop, {passive: true});
     window.addEventListener('keydown', stop);
     window.addEventListener('hashchange', stop);
-    window.addEventListener('resize', stop, {passive: true});
+    window.addEventListener('resize',()=>{measureMax();stop();},{passive:true});
+    if('ResizeObserver' in window)new ResizeObserver(measureMax).observe(document.body);
     window.addEventListener('blur', stop);
     reduced.addEventListener?.('change', stop);
 
-    /* Cursor ------------------------------------------------------------- */
-    const cursor = document.createElement('div');
-    cursor.id = 'rx-cursor-v22';
-    cursor.setAttribute('aria-hidden', 'true');
-    cursor.innerHTML = '<span class="rx-cursor-core"></span><span class="rx-cursor-ring"></span>';
-    document.body.appendChild(cursor);
-    let tx = 0, ty = 0, cx = 0, cy = 0, cursorRAF = 0, cursorTime = 0;
-    let visible = false, moves = 0;
-
-    function renderCursor() {
-      // Center the follower below and to the right of the native arrow.
-      cursor.style.transform = `translate3d(${cx + 7}px,${cy + 9}px,0)`;
-    }
-    function hide() {
-      visible = false;
-      cursor.classList.remove('is-visible', 'is-link', 'is-down');
-      if (cursorRAF) cancelAnimationFrame(cursorRAF);
-      cursorRAF = 0; cursorTime = 0;
-    }
-    function follow(now) {
-      cursorRAF = 0;
-      if (!visible) return;
-      const dt = cursorTime ? Math.min(40, now - cursorTime) : 16;
-      cursorTime = now;
-      const dx = tx - cx, dy = ty - cy;
-      if (reduced.matches || Math.hypot(dx, dy) < .25) {
-        cx = tx; cy = ty; renderCursor(); cursorTime = 0; return;
-      }
-      const k = 1 - Math.exp(-dt / 58);
-      cx += dx * k; cy += dy * k;
-      renderCursor();
-      cursorRAF = requestAnimationFrame(follow);
-    }
-    function pointer(e) {
-      // Detect a real mouse/pen at runtime, not the device's primary pointer
-      // capability (Windows laptops with a touch screen can report coarse).
-      if (e.pointerType === 'touch') { hide(); return; }
-      if (document.body.classList.contains('loading') ||
-          document.querySelector('dialog[open]')) { hide(); return; }
-      moves++;
-      tx = e.clientX; ty = e.clientY;
-      if (!visible) {
-        cx = tx; cy = ty; visible = true;
-        renderCursor(); cursor.classList.add('is-visible');
-      }
-      cursor.classList.toggle('is-link',
-        !!e.target?.closest?.('a,button,input,summary,.ev,.gt,[role="button"]'));
-      if (!cursorRAF) cursorRAF = requestAnimationFrame(follow);
-    }
-    window.addEventListener('pointermove', pointer, {passive: true});
-    // Older browsers also get mousemove support.
-    if (!('PointerEvent' in window)) window.addEventListener('mousemove', pointer, {passive: true});
-    window.addEventListener('pointerdown', e => {
-      if (e.pointerType === 'touch') hide();
-      else cursor.classList.add('is-down');
-    }, {passive:true});
-    window.addEventListener('pointerup', () => cursor.classList.remove('is-down'), {passive:true});
-    document.documentElement.addEventListener('pointerleave', hide);
-    document.addEventListener('visibilitychange', () => { if (document.hidden) hide(); });
-    window.addEventListener('blur', hide);
-
-    // A useful diagnostic, not a visible debug panel on the site.
+    // Keep the browser's normal arrow and link cursor; no animated follower.
+    document.querySelectorAll('#rx-cursor-v22,.rx-pointer').forEach(el=>el.remove?.());
     window.ReflexonsMotionV22 = {
       status: () => ({
-        version: '22', reducedMotion: reduced.matches,
-        wheelEventsHandled: handled, pointerMoves: moves,
-        cursorVisible: visible,
+        version: '35', reducedMotion: reduced.matches,
+        wheelEventsHandled: handled, pointerMoves: 0, cursorVisible: false,
         pageScroll: scroller.scrollTop,
         loading: document.body.classList.contains('loading')
       })
     };
-    console.info('[Reflexons] Motion V22 ready');
+    console.info('[Reflexons] Smooth scroll V35 ready');
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', start, {once:true});
@@ -218,7 +145,7 @@
 
   /* 2. Scroll reveals */
   if (!reduce && 'IntersectionObserver' in window) {
-    const sel = '.index li,.regGrid .rg,.reunion h2,.reunion .lead,.tm,#alumniBtn,.schedule h2,.schedule .lead,.dayTabs,.blk h2,.blk .lead,.sub,.gt,.cm,.spNow .plate,.faq details,.cForm,.cInfo,.map,.fRow>div';
+    const sel = '.index li,.regGrid .rg,.tm,#alumniBtn,.dayTabs,.sub,.cm,.spNow .plate,.faq details,.cForm,.cInfo,.map,.fRow>div';
     const els = [...new Set(document.querySelectorAll(sel))].filter(el => !el.hidden && !el.closest('[hidden]'));
     document.documentElement.classList.add('js');
     els.forEach(el => {
