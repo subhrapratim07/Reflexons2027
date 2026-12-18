@@ -16,7 +16,7 @@ const EVENTS = [
  {t:'eFootball',c:'Gaming',d:'Mar 09',v:'Offline',x:'Competitive football esports.',f:G+'1FAIpQLSc5UkzzWXOri9JdvnDR2F7_rn-bFAmzdPSyn62XF0AxKkTPOA/viewform',i:'https://i.ibb.co/PsGcQjnm/e-Football.jpg'},
  {t:'Hackathon',c:'Coding',d:'Mar 10',v:'206',x:'Build innovative solutions in a high-intensity hackathon.',f:G+'1FAIpQLScQGdLgD49HjMhYIduyOpQ8YV46qF0My4VzDyHPOhz7qZBqEg/viewform',i:'https://i.ibb.co/5xGXvLJ5/nexgenhack.jpg'},
  {t:'Treasure Hunt',c:'Misc',d:'Mar 11',v:'206 / 207',x:'Solve clues and uncover treasure.',f:G+'1FAIpQLSeM0fiE1PjRc1szOXip3JWlE1Y08er3MWfZVDKJ3mNAVkzjdg/viewform',i:'https://i.ibb.co/JW63wcP7/treasure-hunt.jpg'},
- {t:'Valorant',c:'Gaming',d:'Mar 12-13',v:'206',x:'Tactical shooter tournament.',f:'',i:''},
+ {t:'Valorant',c:'Gaming',d:'Mar 12',v:'206',x:'Tactical shooter tournament.',f:'',i:''},
  {t:'EAFC',c:'Gaming',d:'Mar 12',v:'209',x:'Football gaming competition.',f:'',i:''},
  {t:'External Event',c:'Cultural',d:'Mar 15',v:'Campus Ground',x:'External performances and attractions.',f:'',i:'',soon:true}
 ];
