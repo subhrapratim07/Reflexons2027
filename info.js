@@ -5,7 +5,13 @@
     {s:'1',c:'Highlights'},{s:'2',c:'Highlights'},
     {s:'3',c:'Highlights'},{s:'4',c:'Highlights'},
     {s:'5',c:'Highlights'},{s:'6',c:'Highlights'},
-    {s:'7',c:'Highlights'},{s:'8',c:'Highlights'}
+    {s:'7',c:'Highlights'},{s:'8',c:'Highlights'},
+    // Former opening photos: keep their existing paths, display only in Gallery.
+    ...Array.from({length:8},(_,i)=>{
+      const number=String(i+1).padStart(2,'0');
+      return {src:'assets/intro/'+number+'.webp',c:'Highlights',
+        alt:'Reflexons event photograph '+number,defer:true};
+    })
   ];
   // Committee intentionally empty until the official member list is supplied.
   const COMMITTEE = [
@@ -51,7 +57,7 @@
       ['Facebook','https://www.facebook.com/share/1HhwyvwhkU/'],
       ['YouTube','https://youtube.com/@reflexonscucse?si=oB5ry2H2RIF3vcLU'],
       ['LinkedIn',''],
-      ['WhatsApp','https://whatsapp.com/channel/0029VbBQlru9sBI2FxPFSA35']
+      ['WhatsApp','']
     ]
   };
   // Replace pending answers after the organising committee confirms them.
@@ -130,6 +136,7 @@
   chipsEl.hidden=false;
   chipsEl.innerHTML=['All',...new Set(GALLERY.map(g=>g.c))].map(c=>`<button type="button" data-c="${esc(c)}" aria-pressed="false">${esc(c)}</button>`).join('');
   galEl.innerHTML=photos.map(({g},i)=>`<button type="button" class="gt is-loading" data-i="${i}" disabled aria-label="View ${esc(g.caption||g.c)} photo ${i+1}"><img alt="${esc(g.alt||g.caption||g.c+' at Reflexons')}" loading="eager" decoding="async" fetchpriority="low"><span class="gt-caption"><small>${esc(g.c)}</small>${filled(g.caption)?`<strong>${esc(g.caption)}</strong>`:''}</span></button>`).join('');
+  const deferredGallery=[];
   photos.forEach((p,i)=>{
     const tile=p.tile=galEl.children[i], im=tile.querySelector('img');
     const done=()=>{
@@ -146,9 +153,26 @@
       p.state='error';
       syncGallery();
     };
-    im.src=p.g.thumb||src(p.g);
-    if(im.complete&&im.naturalWidth>0)done();
+    const load=()=>{
+      im.src=p.g.thumb||src(p.g);
+      if(im.complete&&im.naturalWidth>0)done();
+    };
+    if(p.g.defer)deferredGallery.push(load);else load();
   });
+  // Former intro photos can be large: request them near the actual Gallery,
+  // instead of competing with the video, loader and hero at startup.
+  if(deferredGallery.length){
+    const loadDeferred=()=>deferredGallery.splice(0).forEach(load=>load());
+    if('IntersectionObserver' in window){
+      const photoObserver=new IntersectionObserver((entries,observer)=>{
+        if(entries.some(entry=>entry.isIntersecting)){
+          observer.disconnect();loadDeferred();
+        }
+      },{rootMargin:'500px 0px',threshold:0});
+      photoObserver.observe(gallery);
+      window.addEventListener('beforeprint',loadDeferred,{once:true});
+    }else loadDeferred();
+  }
   syncGallery();
   chipsEl.onclick=e=>{
     const b=e.target.closest('button');
