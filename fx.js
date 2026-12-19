@@ -1,4 +1,4 @@
-/* REFLEXONS '27 — V38 bounded smooth scrolling + hero text cutout.
+/* REFLEXONS '27 — V40 bounded smooth scrolling + hero text cutout.
    The website's background pause switch controls the background, not input.
    OS reduced-motion preference remains respected. No external libraries. */
 (function () {
@@ -58,39 +58,40 @@
     document.head.appendChild(css);
 
     /* Scrolling ---------------------------------------------------------- */
-    // Integrate only the wheel's own distance. Each event starts a short,
-    // bounded ease-out; there is no extra fling after the final wheel event.
-    let wheelRAF=0,target=scroller.scrollTop,from=target,startTime=null;
-    let duration=220,lastDirection=0,handled=0;
+    // Stable, time-based easing: wheel distance is conserved, and a burst
+    // never restarts an ease curve from zero velocity every few milliseconds.
+    let wheelRAF=0,target=scroller.scrollTop,position=target,lastFrame=0;
+    let lastInput=0,lastDirection=0,handled=0,tail=220,tau=55;
     function stop(){
       if(wheelRAF)cancelAnimationFrame(wheelRAF);
-      wheelRAF=0;startTime=null;lastDirection=0;
-      target=from=scroller.scrollTop;
+      wheelRAF=0;lastFrame=0;lastDirection=0;
+      target=position=scroller.scrollTop;
       root.classList.remove('rx-smoothing');
     }
     function nested(e){
       let el=e.target&&e.target.nodeType===1?e.target:e.target?.parentElement;
       while(el&&el!==document.body&&el!==root){
         if(el.matches('textarea,select,input,[contenteditable="true"],dialog,.menu-panel'))return true;
-        const oy=getComputedStyle(el).overflowY;
-        if((oy==='auto'||oy==='scroll')&&el.scrollHeight>el.clientHeight+2)return true;
+        if(el.scrollHeight>el.clientHeight+2){
+          const oy=getComputedStyle(el).overflowY;
+          if(oy==='auto'||oy==='scroll')return true;
+        }
         el=el.parentElement;
       }
       return false;
     }
     function animateWheel(now){
       wheelRAF=0;
-      if(reduced.matches||document.body.classList.contains('loading')||
-         document.querySelector('dialog[open]')){stop();return;}
-      if(startTime===null)startTime=now;
+      if(reduced.matches||document.body.classList.contains('loading')){stop();return;}
+      const dt=Math.max(1,Math.min(50,lastFrame?now-lastFrame:16));
+      lastFrame=now;
       target=clamp(target);
-      const t=Math.max(0,Math.min(1,(now-startTime)/duration));
-      const eased=1-Math.pow(1-t,3);
-      const nextY=Math.round(clamp(from+(target-from)*eased));
-      if(Math.abs(scroller.scrollTop-nextY)>.5)scroller.scrollTop=nextY;
-      if(t>=1||Math.abs(target-scroller.scrollTop)<.75){
+      // Exact finite stop: no extra travel after the wheel distance.
+      if(now-lastInput>=tail||Math.abs(target-position)<.6){
         scroller.scrollTop=Math.round(target);stop();return;
       }
+      position+=(target-position)*(1-Math.exp(-dt/tau));
+      scroller.scrollTop=Math.round(clamp(position));
       wheelRAF=requestAnimationFrame(animateWheel);
     }
     function onWheel(e){
@@ -98,23 +99,24 @@
          !e.deltaY||Math.abs(e.deltaX)>=Math.abs(e.deltaY)||
          reduced.matches||document.body.classList.contains('loading')||
          document.querySelector('dialog[open]')||nested(e)){stop();return;}
-      // Include fractional and non-standard wheel deltas, not just multiples
-      // of 100/120: this fixes devices that were accidentally bypassed.
       const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?window.innerHeight:1);
       if(!Number.isFinite(delta))return;
-      measureMax();
-      const direction=Math.sign(delta),current=scroller.scrollTop;
-      if(!wheelRAF||direction!==lastDirection)target=current;
+      const direction=Math.sign(delta),running=!!wheelRAF;
+      if(!running||direction!==lastDirection){
+        measureMax();target=position=scroller.scrollTop;
+      }
       const next=clamp(target+delta);
-      if(!wheelRAF&&Math.abs(next-current)<.5)return;
+      if(!running&&Math.abs(next-position)<.5)return;
       e.preventDefault();handled++;
-      root.classList.add('rx-smoothing');
-      from=current;target=next;lastDirection=direction;
-      // Trackpads/precision wheels use a very short tail, larger mouse-wheel
-      // notches use a graceful 220ms tail. Never exceeds 260ms after input.
-      duration=e.deltaMode===0&&Math.abs(delta)<55?115:Math.min(260,190+Math.abs(delta)*.25);
-      startTime=performance.now();
-      if(!wheelRAF)wheelRAF=requestAnimationFrame(animateWheel);
+      if(!running){
+        root.classList.add('rx-smoothing');lastFrame=0;
+      }
+      target=next;lastDirection=direction;lastInput=performance.now();
+      // Precision touchpads already send a stream of small deltas;
+      // use a shorter tail to avoid artificial lag.
+      const precise=e.deltaMode===0&&Math.abs(delta)<55;
+      tau=precise?32:55;tail=precise?130:230;
+      if(!running)wheelRAF=requestAnimationFrame(animateWheel);
     }
     // Capture at document level; explicit passive:false lets Chrome cancel
     // the default wheel jump. No virtual scrolling or transformed body.
@@ -175,13 +177,13 @@
     setupHeroCutout();
     window.ReflexonsMotionV22 = {
       status: () => ({
-        version: '38', reducedMotion: reduced.matches,
+        version: '40', reducedMotion: reduced.matches,
         wheelEventsHandled: handled, pointerMoves: 0, cursorVisible: false,
         pageScroll: scroller.scrollTop,
         loading: document.body.classList.contains('loading')
       })
     };
-    console.info('[Reflexons] Smooth scroll and hero cutout V38 ready');
+    console.info('[Reflexons] Smooth scroll and hero cutout V40 ready');
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', start, {once:true});
@@ -334,9 +336,16 @@
   prog.className = 'prog'; if (FX.progress) document.body.appendChild(prog);
   if (!FX.bands) document.querySelector('.bigband').remove();
   let ticking = false;
+  let progressMax=0;
+  function measureProgress() {
+    progressMax=Math.max(0,document.documentElement.scrollHeight-innerHeight);
+  }
+  measureProgress();
+  if('ResizeObserver' in window)new ResizeObserver(measureProgress).observe(document.body);
+  addEventListener('resize',measureProgress,{passive:true});
   function onScroll() {
     ticking = false;
-    const max = document.documentElement.scrollHeight - innerHeight;
+    const max = progressMax;
     prog.style.transform = `scaleX(${max > 0 ? Math.min(1, scrollY / max) : 0})`;
     if (!reduce && FX.bands && FX.bandMotion) bands.forEach((b, k) => { const r = b.getBoundingClientRect(), p = (r.top + r.height / 2 - innerHeight / 2) / innerHeight; b.style.translate = `${p * innerWidth * .22 * (k % 2 ? -1 : 1)}px 0`; });
   }

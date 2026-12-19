@@ -981,6 +981,88 @@
       html body.rx-editorial .rx-interlude.rx-photo-stack {margin-block:60px;}
     }
 
+    /* V40 — keep the first mobile frame above the actual fixed dock.
+       Stable svh avoids relayout as Chrome's address bar collapses. */
+    @media(max-width:900px) {
+      html body.rx-editorial {
+        --rx-mobile-dock:calc(65px + env(safe-area-inset-bottom,0px));
+      }
+      html body.rx-editorial .opening-screen {
+        min-height:calc(100svh - var(--rx-mobile-dock));
+      }
+      html body.rx-editorial .opening-screen #home.hero {
+        min-height:calc(100svh - var(--nav-height,60px) - var(--rx-mobile-dock));
+        padding:clamp(20px,4svh,36px) clamp(16px,5vw,38px) clamp(18px,3.5svh,30px);
+        align-items:stretch;
+      }
+      html body.rx-editorial #home .hero-in {
+        min-height:0;align-self:stretch;
+        grid-template-rows:auto minmax(min-content,1fr) auto;
+        gap:clamp(12px,2.5svh,22px);
+      }
+      html body.rx-editorial #home .rx-hero-kicker {
+        flex-direction:column;gap:5px;
+      }
+      html body.rx-editorial #home h1 {align-self:center;margin:0;}
+      html body.rx-editorial #home .rx-hero-footer {
+        grid-template-columns:1fr;gap:clamp(12px,2.4svh,18px);
+        justify-items:center;text-align:center;
+      }
+      html body.rx-editorial #home .rx-time-block {width:min(100%,340px);}
+      html body.rx-editorial #home .count {justify-content:space-between;gap:8px;}
+      html body.rx-editorial #home .count > div {text-align:center;flex:1;max-width:none;}
+      html body.rx-editorial #home .date-note {font-size:clamp(10px,2.9vw,12px);line-height:1.3;}
+      html body.rx-editorial #home .ctas {
+        justify-content:center;flex-wrap:nowrap;gap:8px;width:min(100%,350px);
+      }
+      html body.rx-editorial #home .ctas .cta {
+        flex:1 1 auto;min-width:0;min-height:40px;
+        padding:9px clamp(8px,2.7vw,16px);
+        font-size:clamp(.74rem,3vw,.86rem);white-space:nowrap;
+      }
+    }
+    @media(max-width:900px) and (max-height:550px) {
+      html body.rx-editorial .opening-screen #home.hero {padding-block:14px 18px;}
+      html body.rx-editorial #home .hero-in {gap:10px;}
+      html body.rx-editorial #home .rx-hero-footer {gap:9px;}
+      html body.rx-editorial #home .count b {font-size:1.35rem;}
+    }
+
+    /* Grain belongs to individual backgrounds, not a transparent layer
+       covering the entire long document. It still travels with the page. */
+    html body.rx-editorial::after {display:none;}
+    html body.rx-editorial > .rh-aurora::after {
+      background-image:var(--cinema-grain),linear-gradient(180deg,#09090b38,transparent 35%,transparent 78%,#09090b48);
+      background-repeat:repeat,no-repeat;
+      background-size:512px 512px,100% 100%;opacity:.88;
+    }
+    html body.rx-editorial .opening-screen #home.hero {
+      background-image:var(--cinema-grain),
+        radial-gradient(ellipse 19% 78% at 0% 50%,#ef101ec9 0%,#a60912a8 24%,#57060755 54%,transparent 100%),
+        radial-gradient(ellipse 19% 78% at 100% 50%,#ef101ec9 0%,#a60912a8 24%,#57060755 54%,transparent 100%),
+        linear-gradient(90deg,#a00a10a0 0%,#48060855 4%,transparent 17%,transparent 83%,#48060855 96%,#a00a10a0 100%);
+      background-size:512px 512px,100% 100%,100% 100%,100% 100%;
+    }
+    html body.rx-editorial .rx-feature-film {
+      background-image:var(--cinema-grain),radial-gradient(ellipse at 50% 50%,#4c101b38,transparent 70%);
+      background-size:512px 512px,100% 100%;
+    }
+    /* Keep fixed chrome inexpensive while the content moves beneath it. */
+    html body.rx-editorial .opening-screen .top,
+    html body.rx-editorial .opening-screen .top.solid,
+    html body.rx-editorial .dock {
+      backdrop-filter:none;-webkit-backdrop-filter:none;
+      background:#101012f5;
+    }
+    @media(max-width:900px) and (pointer:coarse) {
+      html body.rx-editorial > .rh-aurora::before {
+        animation:none!important;transform:none;
+      }
+      html body.rx-editorial .rx-photo-stack .rx-stack-echo {
+        filter:blur(2px) brightness(.65);
+      }
+    }
+
     /* Chapter titles remain readable by default. Start the entrance just
        before they reach the viewport; never hide headings awaiting JS. */
     .rx-scroll-title.rx-title-enter:not(.rx-title-group),
@@ -1065,6 +1147,20 @@
     const ctas=inner?.querySelector('.ctas');
     if (!inner || !video || !title || !tag || !count || !note || !ctas) return;
     document.body.classList.add('rx-editorial');
+    const mobileDock=document.getElementById('dock');
+    if(mobileDock){
+      const syncDock=()=>{
+        if(!matchMedia('(max-width:900px)').matches){
+          document.body.style.removeProperty('--rx-mobile-dock');return;
+        }
+        const height=Math.ceil(mobileDock.getBoundingClientRect().height);
+        if(height>0)document.body.style.setProperty('--rx-mobile-dock',height+'px');
+      };
+      syncDock();
+      if('ResizeObserver' in window)new ResizeObserver(syncDock).observe(mobileDock);
+      addEventListener('resize',syncDock,{passive:true});
+    }
+
 
     // Move, rather than clone, all functional elements so existing listeners
     // and the countdown's element references continue to work.
