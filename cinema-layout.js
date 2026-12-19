@@ -1104,6 +1104,90 @@
       }
     }
 
+    /* V43 — original opening montage; transient, never a permanent hero image. */
+    html:has(body.rx-opening-active),body.rx-opening-active {overflow:hidden;}
+    #rx-opening-montage[hidden] {display:none!important;}
+    #rx-opening-montage {
+      position:fixed;inset:0;z-index:110;display:grid;place-items:center;
+      overflow:hidden;isolation:isolate;touch-action:none;overscroll-behavior:none;
+      background:radial-gradient(ellipse at 5% 55%,#59101948,transparent 42%),
+        radial-gradient(ellipse at 95% 60%,#59101948,transparent 42%),#0b0b0d;
+      opacity:1;transition:opacity .36s ease;
+    }
+    #rx-opening-montage::before {
+      content:"";position:absolute;inset:0;pointer-events:none;z-index:1;
+      background:var(--cinema-grain) 0 0/512px 512px;opacity:.65;
+    }
+    #rx-opening-montage.rx-montage-exit {opacity:0;pointer-events:none;}
+    .rx-montage-stage {
+      position:relative;width:min(70vw,780px,calc(76svh * 16 / 9));aspect-ratio:16/9;
+      perspective:1100px;z-index:2;isolation:isolate;
+    }
+    .rx-montage-shot {
+      position:absolute;inset:0;margin:0;overflow:hidden;background:transparent;
+      border:1px solid #ffffff2d;border-radius:3px;box-shadow:0 14px 50px #0009;
+      transform:translate3d(0,0,0) rotate(var(--turn,0deg));
+      transition:transform .36s cubic-bezier(.18,.8,.25,1),opacity .3s;
+    }
+    .rx-montage-shot.rx-montage-behind {
+      transform:translate3d(-3%,3%,0) rotate(-3deg) scale(.96);opacity:.68;
+    }
+    .rx-montage-shot.rx-montage-back {
+      transform:translate3d(4%,-3%,0) rotate(3deg) scale(.92);opacity:.42;
+    }
+    .rx-montage-slice {
+      position:absolute;inset:0;background-position:center;background-size:cover;
+      clip-path:inset(var(--strip-top) 0 var(--strip-bottom) 0);
+      animation:rxMontageStrip .29s cubic-bezier(.2,.78,.24,1) both;
+      animation-delay:var(--strip-delay);
+    }
+    @keyframes rxMontageStrip {
+      from {transform:translate3d(var(--strip-x),0,0);opacity:.18;}
+      to {transform:translate3d(0,0,0);opacity:1;}
+    }
+    .rx-montage-spread {
+      position:absolute;inset:0;z-index:3;pointer-events:none;
+    }
+    .rx-montage-spread figure {
+      position:absolute;top:50%;left:50%;width:clamp(120px,23vw,350px);
+      aspect-ratio:16/10;overflow:hidden;margin:0;
+      border:1px solid #ffffff35;background:#181316;box-shadow:0 14px 36px #0007;
+      animation:rxMontageFan .7s cubic-bezier(.17,.74,.22,1) both;
+      animation-delay:var(--fan-delay);
+    }
+    .rx-montage-spread img {width:100%;height:100%;display:block;object-fit:cover;}
+    @keyframes rxMontageFan {
+      from {transform:translate3d(-50%,-50%,0) scale(.9) rotate(0);opacity:.2;}
+      to {transform:translate3d(calc(-50% + var(--fan-x)),calc(-50% + var(--fan-y)),0) rotate(var(--fan-turn)) scale(var(--fan-scale,1));opacity:1;}
+    }
+    .rx-montage-stage.rx-montage-dissolve {opacity:0;transform:scale(.86);transition:opacity .46s,transform .66s cubic-bezier(.16,1,.3,1);}
+    .rx-montage-wait {
+      position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+      z-index:3;display:grid;justify-items:center;gap:15px;
+      color:#eee9e7;font:600 .77rem/1.4 Arial,sans-serif;
+    }
+    .rx-montage-wait[hidden] {display:none!important;}
+    .rx-montage-wait::before {
+      content:"";width:32px;height:32px;border:2px solid #ffffff25;
+      border-top-color:#df1926;border-radius:100%;
+      animation:rxMontageWait .8s linear infinite;
+    }
+    @keyframes rxMontageWait {to {transform:rotate(360deg);}}
+    .rx-montage-skip {
+      position:absolute;bottom:max(22px,calc(env(safe-area-inset-bottom,0px) + 14px));
+      right:clamp(18px,4vw,60px);z-index:4;
+      min-height:42px;padding:9px 16px;border:1px solid #ffffff52;border-radius:3px;
+      background:#101012;color:#f6f4f0;font:600 .78rem/1.2 Arial,sans-serif;cursor:pointer;
+    }
+    .rx-montage-skip:hover,.rx-montage-skip:focus-visible {border-color:#df1926;outline:1px solid #df1926;}
+    @media(max-width:650px) {
+      .rx-montage-stage {width:min(86vw,calc(65svh * 16 / 9));}
+      .rx-montage-spread figure {width:clamp(104px,32vw,215px);}
+    }
+    @media(prefers-reduced-motion:reduce),print {
+      #rx-opening-montage {display:none!important;}
+    }
+
     /* Chapter titles remain readable by default. Start the entrance just
        before they reach the viewport; never hide headings awaiting JS. */
     .rx-scroll-title.rx-title-enter:not(.rx-title-group),
@@ -1227,6 +1311,208 @@
     });
     if('MutationObserver' in window)new MutationObserver(sync).observe(grid,{childList:true});
     sync();
+  }
+
+  // V44: start requests in the head, before the DOM and the percentage loader.
+  // The montage no longer depends on all assets being ready at a single instant.
+  const introPhotoPool=(()=>{
+    const records=[],listeners=new Set();
+    const notify=()=>listeners.forEach(fn=>fn());
+    if(!matchMedia('(prefers-reduced-motion:reduce)').matches&&
+      (!location.hash||location.hash==='#home'||location.hash==='#')){
+      for(let i=1;i<=8;i++){
+        const img=new Image(),path='assets/intro/'+String(i).padStart(2,'0')+'.webp';
+        const item={i,path,src:path,state:'loading',img};records.push(item);
+        const settle=ok=>{
+          if(item.state!=='loading')return;
+          item.state=ok?'ready':'missing';item.src=img.src||path;notify();
+        };
+        img.decoding='async';img.fetchPriority=i<=2?'high':'auto';
+        img.onload=()=>settle(img.naturalWidth>0);
+        img.onerror=()=>settle(false);
+        img.src=path;
+        if(img.complete&&img.naturalWidth>0)settle(true);
+      }
+    }
+    return {records,listeners};
+  })();
+
+  function setupOpeningMontage(playHero){
+    const body=document.body,loader=document.getElementById('preloader');
+    const reduced=matchMedia('(prefers-reduced-motion:reduce)');
+    const pool=introPhotoPool, timers=new Set();
+    let overlay=null,stage=null,waitLabel=null,started=false,finished=false,skipped=false,
+        ownsLock=false,observer=null,released=false,deadline=false,reason='preloading';
+    const inerted=[];let previousFocus=null;
+    const ready=()=>pool.records.filter(p=>p.state==='ready');
+    const status=()=>({version:44,phase:reason,loaded:ready().length,
+      pending:pool.records.filter(p=>p.state==='loading').map(p=>p.path),
+      missing:pool.records.filter(p=>p.state==='missing').map(p=>p.path),
+      reducedMotion:reduced.matches,hash:location.hash});
+    window.ReflexonsIntro={status};
+    const later=(fn,ms)=>{const id=setTimeout(()=>{timers.delete(id);fn();},ms);timers.add(id);return id;};
+    function cleanup(){
+      timers.forEach(clearTimeout);timers.clear();observer?.disconnect();
+      pool.listeners.delete(maybeStart);
+      document.removeEventListener('reflexons:intro-complete',release);
+      document.removeEventListener('keydown',onKey,true);
+      document.removeEventListener('click',onBootSkip,true);
+      document.removeEventListener('visibilitychange',onVisibility);
+      reduced.removeEventListener?.('change',onReduced);
+    }
+    function finish(immediate=false,why='completed'){
+      if(finished)return;
+      finished=true;reason=why;cleanup();playHero();
+      const remove=()=>{
+        overlay?.remove();body.classList.remove('rx-opening-active');
+        if(ownsLock)body.classList.remove('loading');
+        inerted.forEach(el=>{el.inert=false;});
+        if(previousFocus?.isConnected&&!previousFocus.closest?.('#preloader'))previousFocus.focus?.({preventScroll:true});
+      };
+      if(overlay&&!immediate){
+        overlay.classList.add('rx-montage-exit');setTimeout(remove,380);
+      }else remove();
+    }
+    function onKey(e){
+      if(e.key!=='Escape')return;
+      skipped=true;
+      if(released){e.preventDefault();finish(true,'skipped');}
+    }
+    function onBootSkip(e){if(e.target.closest?.('#bootSkip')){skipped=true;if(released)finish(true,'skipped');}}
+    function onVisibility(){
+      if(document.hidden&&started)finish(true,'tab-hidden-during-animation');
+      else if(!document.hidden)maybeStart();
+    }
+    function onReduced(){if(reduced.matches){skipped=true;if(released)finish(true,'reduced-motion');}}
+    if(reduced.matches||body.classList.contains('motion-paused')){
+      finish(true,'reduced-or-paused-motion');return;
+    }
+    if(location.hash&&location.hash!=='#home'&&location.hash!=='#'){
+      finish(true,'direct-section-link');return;
+    }
+    document.addEventListener('keydown',onKey,true);
+    document.addEventListener('click',onBootSkip,true);
+    document.addEventListener('visibilitychange',onVisibility);
+    reduced.addEventListener?.('change',onReduced);
+    pool.listeners.add(maybeStart);
+
+    function prepare(){
+      if(overlay||finished||skipped||reduced.matches)return;
+      overlay=make('div');overlay.id='rx-opening-montage';
+      overlay.setAttribute('role','dialog');overlay.setAttribute('aria-modal','true');
+      overlay.setAttribute('aria-label','Reflexons opening photo montage');
+      stage=make('div','rx-montage-stage');stage.setAttribute('aria-hidden','true');
+      waitLabel=make('div','rx-montage-wait');waitLabel.setAttribute('role','status');
+      waitLabel.textContent='Preparing highlights';
+      const skip=make('button','rx-montage-skip');skip.type='button';skip.textContent='Skip intro';
+      skip.addEventListener('click',()=>finish(true,'skipped'));
+      overlay.append(stage,waitLabel,skip);body.append(overlay);
+      body.classList.add('rx-opening-active');
+    }
+    function lock(){
+      if(ownsLock)return;
+      ownsLock=true;body.classList.add('loading');
+      previousFocus=document.activeElement;
+      Array.from(body.children).forEach(el=>{
+        if(el===overlay||el===loader||el.matches('script,style,link')||el.inert)return;
+        el.inert=true;inerted.push(el);
+      });
+      overlay.querySelector('button')?.focus({preventScroll:true});
+    }
+    function addShot(photo,index){
+      if(finished||!stage)return;
+      const old=Array.from(stage.children);
+      old.forEach((el,i)=>{
+        if(i<old.length-2)el.remove();
+        else {
+          el.classList.remove('rx-montage-behind','rx-montage-back');
+          el.classList.add(i===old.length-1?'rx-montage-behind':'rx-montage-back');
+        }
+      });
+      const frame=make('figure','rx-montage-shot');
+      frame.style.setProperty('--turn',(index%2===0?-1.4:1.4)+'deg');
+      // Four overlapping horizontal strips assemble the same complete image.
+      for(let k=0;k<4;k++){
+        const strip=make('div','rx-montage-slice');
+        strip.style.backgroundImage='url("'+photo.src.replace(/"/g,'%22')+'")';
+        strip.style.setProperty('--strip-top',Math.max(0,k*25-.15)+'%');
+        strip.style.setProperty('--strip-bottom',Math.max(0,(3-k)*25-.15)+'%');
+        strip.style.setProperty('--strip-delay',(k*32)+'ms');
+        strip.style.setProperty('--strip-x',(k%2===0?'-103%':'103%'));
+        frame.append(strip);
+      }
+      stage.append(frame);
+    }
+    function spread(photos){
+      if(finished||!overlay)return;
+      const fan=make('div','rx-montage-spread');fan.setAttribute('aria-hidden','true');
+      const slots=[[-30,-21,-7,.95],[29,-24,8,.87],[-24,21,5,.9],[30,20,-6,1],
+                   [0,-27,-3,.82],[0,27,4,.82]];
+      const count=Math.min(photos.length,slots.length);
+      photos.slice(-count).forEach((photo,i)=>{
+        const p=slots[i],f=make('figure'),img=make('img');
+        img.alt='';img.src=photo.src;img.decoding='async';
+        f.style.setProperty('--fan-x',p[0]+'vw');
+        f.style.setProperty('--fan-y',p[1]+'svh');
+        f.style.setProperty('--fan-turn',p[2]+'deg');
+        f.style.setProperty('--fan-scale',String(p[3]));
+        f.style.setProperty('--fan-delay',(i*35)+'ms');
+        f.append(img);fan.append(f);
+      });
+      overlay.append(fan);stage.classList.add('rx-montage-dissolve');
+    }
+    function maybeStart(){
+      if(!released||started||finished)return;
+      if(skipped||reduced.matches||body.classList.contains('motion-paused')){
+        finish(true,skipped?'skipped':'reduced-or-paused-motion');return;
+      }
+      // Wait for the document to be visible (e.g. Live Server opens a background
+      // browser tab). Do not silently abandon the intro just because it was hidden.
+      if(document.hidden){
+        if(deadline&&!ready().length){finish(true,'no-photos-loaded');return;}
+        reason='waiting-for-visible-tab';return;
+      }
+      const photos=ready().slice().sort((a,b)=>a.i-b.i);
+      const pending=pool.records.some(p=>p.state==='loading');
+      if(pending&&!deadline){reason='waiting-for-photos';return;}
+      if(!photos.length){finish(true,'no-photos-loaded');return;}
+      prepare();if(!overlay){finish(true,'overlay-unavailable');return;}
+      lock();started=true;reason='playing';waitLabel.hidden=true;
+      const cadence=photos.length>=6?210:260;
+      photos.forEach((photo,i)=>later(()=>addShot(photo,i),i*cadence));
+      const fanAt=(photos.length-1)*cadence+420;
+      later(()=>spread(photos),fanAt);
+      later(()=>finish(false),fanAt+810);
+    }
+    function release(){
+      if(released||finished)return;
+      released=true;observer?.disconnect();
+      if(skipped){finish(true,'skipped');return;}
+      prepare();if(!overlay){finish(true,'overlay-unavailable');return;}
+      lock();
+      // Wait at most 4 seconds after boot, then animate every ready photo.
+      // Even a single successful image works; missing files do not block.
+      later(()=>{deadline=true;maybeStart();},4000);
+      maybeStart();
+    }
+    // Wait for the loader's real release, but never permanently skip because
+    // the event was missed or the script loaded after the original loader.
+    if(loader&&!loader.hidden&&!loader.classList.contains('done')){
+      if('MutationObserver' in window){
+        observer=new MutationObserver(()=>{
+          if(loader.classList.contains('done')){
+            if(!skipped)prepare();
+            later(release,450);
+          }
+        });
+        observer.observe(loader,{attributes:true,attributeFilter:['class']});
+      }
+      document.addEventListener('reflexons:intro-complete',release,{once:true});
+      later(()=>{
+        if(loader.hidden||loader.classList.contains('done'))release();
+        else finish(true,'loader-timeout');
+      },6500);
+    }else release();
   }
 
   function init() {
@@ -1366,12 +1652,7 @@
       if(document.body.classList.contains('rx-intro-played'))return;
       document.body.classList.add('rx-intro-played');
     }
-    const loader=document.getElementById('preloader');
-    if(!loader||loader.hidden||loader.classList.contains('done'))playIntro();
-    else {
-      document.addEventListener('reflexons:intro-complete',playIntro,{once:true});
-      setTimeout(playIntro,3800); // fail-safe, never blocks page content
-    }
+    setupOpeningMontage(playIntro);
     // Main section headings and meaningful introduction text enter as they scroll into view.
     texts.push(...document.querySelectorAll('#explore .about-fest > p, #explore .about-fest .fest-facts, #events .section-note, #reunion .reunion-invite > p, #register .registration-card > p'));
     // Do not hide unfinished content: the animation plays only on entry.
