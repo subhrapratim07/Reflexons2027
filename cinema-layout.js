@@ -1104,7 +1104,7 @@
       }
     }
 
-    /* V45 — full-bleed cinematic opener. All photos cover the viewport,
+    /* V46 — full-bleed multi-image curtain opener. Cropped details fill the viewport,
        with identical grading and clean, overlapping strip transitions. */
     html:has(body.rx-opening-active),body.rx-opening-active {overflow:hidden;}
     #rx-opening-montage[hidden] {display:none!important;}
@@ -1127,53 +1127,33 @@
     .rx-montage-stage {
       position:absolute;inset:0;width:100%;height:100%;z-index:2;isolation:isolate;overflow:hidden;
     }
+    /* Five full-width film bands, each showing a different photograph.
+       The fixed band clips a large centered image detail, never a whole photo. */
     .rx-montage-shot {
       position:absolute;inset:0;margin:0;overflow:hidden;background:transparent;
       filter:saturate(.84) contrast(1.06) brightness(.86);
     }
     .rx-montage-slice {
-      position:absolute;inset:0;background-position:center center;background-size:cover;
-      background-repeat:no-repeat;
-      clip-path:inset(var(--strip-top) 0 var(--strip-bottom) 0);
-      animation:rxMontageStrip .42s cubic-bezier(.2,.7,.2,1) both;
+      position:absolute;left:0;right:0;top:var(--band-top);height:var(--band-height);
+      overflow:hidden;isolation:isolate;
+      animation:rxMontageCurtain .60s cubic-bezier(.73,0,.22,1) both;
       animation-delay:var(--strip-delay);
     }
+    .rx-montage-slice::before {
+      content:"";position:absolute;left:0;width:100%;top:50%;
+      height:100vh;height:100dvh;
+      transform:translateY(-50%);
+      background-image:var(--strip-image);background-size:cover;
+      background-repeat:no-repeat;background-position:center center;
+    }
+    @keyframes rxMontageCurtain {
+      from {clip-path:inset(0 var(--curtain-right,100%) 0 var(--curtain-left,0%));}
+      to {clip-path:inset(0 0 0 0);}
+    }
+    /* The first band set reveals out of the dark loading screen; no full
+       photograph or final tiled collage is inserted at any point. */
     .rx-montage-shot.rx-montage-first .rx-montage-slice {
-      animation-name:rxMontageFirst;animation-duration:.48s;
-    }
-    @keyframes rxMontageFirst {
-      from {transform:scale(1.035);opacity:0;}
-      to {transform:scale(1);opacity:1;}
-    }
-    @keyframes rxMontageStrip {
-      from {transform:translate3d(var(--strip-x),0,0);opacity:.04;}
-      to {transform:translate3d(0,0,0);opacity:1;}
-    }
-    .rx-montage-spread {
-      position:absolute;inset:0;z-index:3;pointer-events:none;
-      display:grid;grid-template-columns:repeat(var(--fan-cols,3),minmax(0,1fr));
-      grid-auto-rows:minmax(0,1fr);gap:3px;padding:0;background:#0b0b0d;
-      animation:rxMontageMosaic .30s ease both;
-    }
-    .rx-montage-spread figure {
-      position:relative;min-width:0;min-height:0;overflow:hidden;margin:0;
-      background:#181316;animation:rxMontageFan .64s cubic-bezier(.16,1,.3,1) both;
-      animation-delay:var(--fan-delay);
-    }
-    .rx-montage-spread img {
-      width:100%;height:100%;display:block;object-fit:cover;object-position:center;
-      filter:saturate(.84) contrast(1.06) brightness(.86);
-    }
-    .rx-montage-spread[data-count="5"] figure:last-child {grid-column:span 2;}
-    @keyframes rxMontageMosaic {from {opacity:0;}to {opacity:1;}}
-    @keyframes rxMontageFan {
-      from {transform:translate3d(var(--fan-x),var(--fan-y),0) scale(1.035);opacity:.18;}
-      to {transform:translate3d(0,0,0) scale(1);opacity:1;}
-    }
-    .rx-montage-stage.rx-montage-dissolve {opacity:.10;transition:opacity .66s cubic-bezier(.16,1,.3,1);}
-    @media(max-width:650px){
-      .rx-montage-spread {grid-template-columns:repeat(2,minmax(0,1fr));}
-      .rx-montage-spread[data-count="3"] figure:last-child {grid-column:span 2;}
+      animation-duration:.68s;
     }
     .rx-montage-wait {
       position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
@@ -1198,11 +1178,8 @@
       #rx-opening-montage:not(.rx-intro-opt-in) {display:none!important;}
       /* An explicit ?intro=1 request opts into this opener only. */
       #rx-opening-montage.rx-intro-opt-in {transition-duration:.52s!important;}
-      #rx-opening-montage.rx-intro-opt-in .rx-montage-slice {animation-duration:.42s!important;}
-      #rx-opening-montage.rx-intro-opt-in .rx-montage-first .rx-montage-slice {animation-duration:.48s!important;}
-      #rx-opening-montage.rx-intro-opt-in .rx-montage-spread {animation-duration:.3s!important;}
-      #rx-opening-montage.rx-intro-opt-in .rx-montage-spread figure {animation-duration:.64s!important;}
-      #rx-opening-montage.rx-intro-opt-in .rx-montage-stage {transition-duration:.66s!important;}
+      #rx-opening-montage.rx-intro-opt-in .rx-montage-slice {animation-duration:.60s!important;}
+      #rx-opening-montage.rx-intro-opt-in .rx-montage-first .rx-montage-slice {animation-duration:.68s!important;}
     }
     @media print {#rx-opening-montage {display:none!important;}}
 
@@ -1399,7 +1376,7 @@
         ownsLock=false,observer=null,released=false,deadline=false,reason='preloading';
     const inerted=[];let previousFocus=null;
     const ready=()=>pool.records.filter(p=>p.state==='ready'||p.state==='processing');
-    const status=()=>({version:45,phase:reason,loaded:ready().length,optimized:pool.records.filter(p=>p.normalized).length,introOptIn,
+    const status=()=>({version:46,phase:reason,loaded:ready().length,optimized:pool.records.filter(p=>p.normalized).length,introOptIn,
       pending:pool.records.filter(p=>p.state==='loading'||p.state==='processing').map(p=>p.path),
       missing:pool.records.filter(p=>p.state==='missing').map(p=>p.path),
       reducedMotion:reduced.matches,hash:location.hash});
@@ -1474,39 +1451,31 @@
       });
       overlay.querySelector('button')?.focus({preventScroll:true});
     }
-    function addShot(photo,index){
+    function addCurtainWave(photos,index){
       if(finished||!stage)return;
-      // Keep at most three full-screen layers. Older layers stay still while
-      // the next frame reveals, so there are no gaps or flashing black cards.
+      // Each wave contains distinct photos: its bands never assemble one
+      // source photograph. Previous bands stay visible underneath the wipes.
       const old=Array.from(stage.children);
       old.forEach((el,i)=>{if(i<old.length-2)el.remove();});
       const frame=make('figure','rx-montage-shot');
       if(index===0)frame.classList.add('rx-montage-first');
-      for(let k=0;k<4;k++){
-        const strip=make('div','rx-montage-slice');
-        strip.style.backgroundImage='url("'+photo.src.replace(/"/g,'%22')+'")';
-        strip.style.setProperty('--strip-top',Math.max(0,k*25-.12)+'%');
-        strip.style.setProperty('--strip-bottom',Math.max(0,(3-k)*25-.12)+'%');
-        strip.style.setProperty('--strip-delay',(index===0?0:k*38)+'ms');
-        strip.style.setProperty('--strip-x',k%2===0?'-14%':'14%');
-        frame.append(strip);
-      }
-      stage.append(frame);
-    }
-    function spread(photos){
-      if(finished||!overlay||photos.length<2)return;
-      const fan=make('div','rx-montage-spread');fan.setAttribute('aria-hidden','true');
-      const count=Math.min(photos.length,6);fan.setAttribute('data-count',count);
-      fan.style.setProperty('--fan-cols',count>=5?3:count===4?2:count);
-      photos.slice(-count).forEach((photo,i)=>{
-        const f=make('figure'),img=make('img');
-        img.alt='';img.src=photo.src;img.decoding='async';
-        f.style.setProperty('--fan-x',i%2===0?'-18%':'18%');
-        f.style.setProperty('--fan-y',i<Math.ceil(count/2)?'-12%':'12%');
-        f.style.setProperty('--fan-delay',(i*46)+'ms');
-        f.append(img);fan.append(f);
+      const n=photos.length;
+      const sizes=n>=5?[12,22,27,23,16]:n===4?[19,31,28,22]:n===3?[27,42,31]:[47,53];
+      const stride=n>=4?3:1;
+      let top=0;
+      sizes.forEach((height,k)=>{
+        const photo=photos[(index*stride+k)%n],strip=make('div','rx-montage-slice');
+        strip.style.setProperty('--strip-image','url("'+photo.src.replace(/"/g,'%22')+'")');
+        strip.style.setProperty('--band-top',top+'%');
+        strip.style.setProperty('--band-height',height+'%');
+        strip.style.setProperty('--strip-delay',((index%2===0?k:sizes.length-1-k)*62)+'ms');
+        const fromRight=(k+index)%2===1;
+        strip.style.setProperty('--curtain-right',fromRight?'0%':'100%');
+        strip.style.setProperty('--curtain-left',fromRight?'100%':'0%');
+        strip.setAttribute('data-intro-photo',String(photo.i));
+        frame.append(strip);top+=height;
       });
-      overlay.append(fan);stage.classList.add('rx-montage-dissolve');
+      stage.append(frame);
     }
     function maybeStart(){
       if(!released||started||finished)return;
@@ -1523,13 +1492,16 @@
       const pending=pool.records.some(p=>p.state==='loading'||p.state==='processing');
       if(pending&&!deadline){reason='waiting-for-photos';return;}
       if(!photos.length){finish(true,'no-photos-loaded');return;}
+      if(photos.length<2){finish(true,'not-enough-photos-for-mixed-strips');return;}
       prepare();if(!overlay){finish(true,'overlay-unavailable');return;}
       lock();started=true;reason='playing';waitLabel.hidden=true;
-      const cadence=photos.length>=6?410:470;
-      photos.forEach((photo,i)=>later(()=>addShot(photo,i),i*cadence));
-      const fanAt=(photos.length-1)*cadence+540;
-      later(()=>spread(photos),fanAt);
-      later(()=>finish(false),fanAt+880);
+      // Staggered curtain waves show all available photographs in cropped
+      // fragments. Hold the last mixed image for a moment and dissolve
+      // directly into the existing text-only hero (no collage stage).
+      const waves=photos.length>=6?6:Math.max(3,photos.length+1);
+      const cadence=510;
+      for(let i=0;i<waves;i++)later(()=>addCurtainWave(photos,i),i*cadence);
+      later(()=>finish(false),(waves-1)*cadence+1050);
     }
     function release(){
       if(released||finished)return;
@@ -1539,7 +1511,7 @@
       prepare();if(!overlay){finish(true,'overlay-unavailable');return;}
       lock();
       // Wait at most 4 seconds after boot, then animate every ready photo.
-      // Even a single successful image works; missing files do not block.
+      // Two or more successful images are enough; missing files do not block.
       later(()=>{deadline=true;maybeStart();},4000);
       maybeStart();
     }
