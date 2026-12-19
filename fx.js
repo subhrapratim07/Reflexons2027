@@ -1,4 +1,4 @@
-/* REFLEXONS '27 — V35 smooth scrolling; native cursor only.
+/* REFLEXONS '27 — V38 bounded smooth scrolling + hero text cutout.
    The website's background pause switch controls the background, not input.
    OS reduced-motion preference remains respected. No external libraries. */
 (function () {
@@ -35,74 +35,86 @@
         html { scroll-behavior: auto !important; }
       }
       #rx-cursor-v22, .rx-pointer {display:none!important;}
+      /* A true alpha cutout: only the heading's glyphs are masked.
+         No circle element, border, overlay, glow or cursor follower. */
+      html body #home h1.rx-hero-cutout.rx-hero-cutout-on {
+        --rx-cutout-radius:clamp(10px,1.25vw,19px);
+        --rx-cutout-mask:radial-gradient(circle at var(--rx-cutout-x,-200px) var(--rx-cutout-y,-200px),
+          transparent 0,
+          transparent calc(var(--rx-cutout-radius) - .65px),
+          #000 var(--rx-cutout-radius));
+        -webkit-mask-image:var(--rx-cutout-mask);
+        mask-image:var(--rx-cutout-mask);
+        -webkit-mask-repeat:no-repeat;
+        mask-repeat:no-repeat;
+        -webkit-mask-size:100% 100%;
+        mask-size:100% 100%;
+        mask-mode:alpha;
+      }
+      @media print {
+        html body #home h1.rx-hero-cutout {-webkit-mask-image:none!important;mask-image:none!important;}
+      }
     `;
     document.head.appendChild(css);
 
     /* Scrolling ---------------------------------------------------------- */
-    let wheelRAF = 0, target = scroller.scrollTop, y = target;
-    let previous = 0, lastDirection = 0, handled = 0;
-    function stop() {
-      if (wheelRAF) cancelAnimationFrame(wheelRAF);
-      wheelRAF = 0; previous = 0; lastDirection = 0;
-      target = y = scroller.scrollTop;
+    // Integrate only the wheel's own distance. Each event starts a short,
+    // bounded ease-out; there is no extra fling after the final wheel event.
+    let wheelRAF=0,target=scroller.scrollTop,from=target,startTime=null;
+    let duration=220,lastDirection=0,handled=0;
+    function stop(){
+      if(wheelRAF)cancelAnimationFrame(wheelRAF);
+      wheelRAF=0;startTime=null;lastDirection=0;
+      target=from=scroller.scrollTop;
       root.classList.remove('rx-smoothing');
     }
-    function nested(e) {
-      let el = e.target && e.target.nodeType === 1 ? e.target : e.target?.parentElement;
-      while (el && el !== document.body && el !== root) {
-        if (el.matches('textarea, select, input, [contenteditable="true"], dialog, .menu-panel')) return true;
-        const oy = getComputedStyle(el).overflowY;
-        if ((oy === 'auto' || oy === 'scroll') && el.scrollHeight > el.clientHeight + 2) return true;
-        el = el.parentElement;
+    function nested(e){
+      let el=e.target&&e.target.nodeType===1?e.target:e.target?.parentElement;
+      while(el&&el!==document.body&&el!==root){
+        if(el.matches('textarea,select,input,[contenteditable="true"],dialog,.menu-panel'))return true;
+        const oy=getComputedStyle(el).overflowY;
+        if((oy==='auto'||oy==='scroll')&&el.scrollHeight>el.clientHeight+2)return true;
+        el=el.parentElement;
       }
       return false;
     }
-    function animateWheel(now) {
-      wheelRAF = 0;
-      if (reduced.matches || document.body.classList.contains('loading') ||
-          document.querySelector('dialog[open]')) { stop(); return; }
-      const dt = previous ? Math.min(50, now - previous) : 16;
-      previous = now;
-      target = clamp(target);
-      const remaining = target - y;
-      if (Math.abs(remaining) < .75) {
-        scroller.scrollTop = Math.round(target);
-        stop();
-        return;
-      }
-      // Frame-rate independent easing. Do not reset on layout/scroll events.
-      y += remaining * (1 - Math.exp(-dt / 105));
-      const nextY=Math.round(clamp(y));
+    function animateWheel(now){
+      wheelRAF=0;
+      if(reduced.matches||document.body.classList.contains('loading')||
+         document.querySelector('dialog[open]')){stop();return;}
+      if(startTime===null)startTime=now;
+      target=clamp(target);
+      const t=Math.max(0,Math.min(1,(now-startTime)/duration));
+      const eased=1-Math.pow(1-t,3);
+      const nextY=Math.round(clamp(from+(target-from)*eased));
       if(Math.abs(scroller.scrollTop-nextY)>.5)scroller.scrollTop=nextY;
-      wheelRAF = requestAnimationFrame(animateWheel);
+      if(t>=1||Math.abs(target-scroller.scrollTop)<.75){
+        scroller.scrollTop=Math.round(target);stop();return;
+      }
+      wheelRAF=requestAnimationFrame(animateWheel);
     }
-    function onWheel(e) {
-      if (!e.cancelable || e.defaultPrevented || e.ctrlKey || e.metaKey ||
-          e.shiftKey || !e.deltaY || Math.abs(e.deltaX) > Math.abs(e.deltaY) ||
-          reduced.matches || document.body.classList.contains('loading') ||
-          document.querySelector('dialog[open]') || nested(e)) {
-        stop(); return;
-      }
-      // Pixel-precise touchpads already provide native momentum.
-      // Only coarse, discrete wheel notches should receive custom easing.
-      const raw=Math.abs(e.deltaY);
-      const coarse=e.deltaMode!==0||(Number.isInteger(raw)&&raw>=50&&(raw%100===0||raw%120===0||raw%53===0));
-      if(!coarse){stop();return;}
+    function onWheel(e){
+      if(!e.cancelable||e.defaultPrevented||e.ctrlKey||e.metaKey||e.shiftKey||
+         !e.deltaY||Math.abs(e.deltaX)>=Math.abs(e.deltaY)||
+         reduced.matches||document.body.classList.contains('loading')||
+         document.querySelector('dialog[open]')||nested(e)){stop();return;}
+      // Include fractional and non-standard wheel deltas, not just multiples
+      // of 100/120: this fixes devices that were accidentally bypassed.
+      const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?window.innerHeight:1);
+      if(!Number.isFinite(delta))return;
       measureMax();
-      const delta = e.deltaY * (e.deltaMode === 1 ? 16 :
-        e.deltaMode === 2 ? window.innerHeight : 1);
-      const direction = Math.sign(delta);
-      if (!wheelRAF || direction !== lastDirection) {
-        y = target = scroller.scrollTop;
-        previous = 0;
-      }
-      const next = clamp(target + delta);
-      if (!wheelRAF && Math.abs(next - y) < .5) return;
-      e.preventDefault();
-      handled++;
+      const direction=Math.sign(delta),current=scroller.scrollTop;
+      if(!wheelRAF||direction!==lastDirection)target=current;
+      const next=clamp(target+delta);
+      if(!wheelRAF&&Math.abs(next-current)<.5)return;
+      e.preventDefault();handled++;
       root.classList.add('rx-smoothing');
-      lastDirection = direction; target = next;
-      if (!wheelRAF) wheelRAF = requestAnimationFrame(animateWheel);
+      from=current;target=next;lastDirection=direction;
+      // Trackpads/precision wheels use a very short tail, larger mouse-wheel
+      // notches use a graceful 220ms tail. Never exceeds 260ms after input.
+      duration=e.deltaMode===0&&Math.abs(delta)<55?115:Math.min(260,190+Math.abs(delta)*.25);
+      startTime=performance.now();
+      if(!wheelRAF)wheelRAF=requestAnimationFrame(animateWheel);
     }
     // Capture at document level; explicit passive:false lets Chrome cancel
     // the default wheel jump. No virtual scrolling or transformed body.
@@ -118,15 +130,58 @@
 
     // Keep the browser's normal arrow and link cursor; no animated follower.
     document.querySelectorAll('#rx-cursor-v22,.rx-pointer').forEach(el=>el.remove?.());
+    function setupHeroCutout(){
+      const title=document.querySelector('#home h1');
+      if(!title)return;
+      title.classList.add('rx-hero-cutout');
+      let x=0,y=0,tx=0,ty=0,frame=0,last=0,active=false;
+      function paint(){
+        title.style.setProperty('--rx-cutout-x',x.toFixed(2)+'px');
+        title.style.setProperty('--rx-cutout-y',y.toFixed(2)+'px');
+      }
+      function follow(now){
+        frame=0;if(!active)return;
+        const dt=last?Math.min(40,now-last):16;last=now;
+        const dx=tx-x,dy=ty-y;
+        if(reduced.matches||Math.hypot(dx,dy)<.45){x=tx;y=ty;paint();last=0;return;}
+        const k=1-Math.exp(-dt/24);
+        x+=dx*k;y+=dy*k;paint();frame=requestAnimationFrame(follow);
+      }
+      function move(e){
+        if(e.pointerType==='touch'||document.body.classList.contains('loading')){leave();return;}
+        const r=title.getBoundingClientRect();
+        tx=e.clientX-r.left;ty=e.clientY-r.top;
+        if(!active){active=true;x=tx;y=ty;paint();title.classList.add('rx-hero-cutout-on');}
+        else if(reduced.matches){x=tx;y=ty;paint();}
+        else if(!frame)frame=requestAnimationFrame(follow);
+      }
+      function leave(){
+        active=false;last=0;if(frame)cancelAnimationFrame(frame);frame=0;
+        title.classList.remove('rx-hero-cutout-on');
+      }
+      title.addEventListener('pointerenter',move,{passive:true});
+      title.addEventListener('pointermove',move,{passive:true});
+      title.addEventListener('pointerleave',leave,{passive:true});
+      title.addEventListener('pointercancel',leave,{passive:true});
+      if(!('PointerEvent' in window)){
+        title.addEventListener('mouseenter',move,{passive:true});
+        title.addEventListener('mousemove',move,{passive:true});
+        title.addEventListener('mouseleave',leave,{passive:true});
+      }
+      window.addEventListener('scroll',leave,{passive:true});
+      window.addEventListener('blur',leave);
+      document.addEventListener('visibilitychange',()=>{if(document.hidden)leave();});
+    }
+    setupHeroCutout();
     window.ReflexonsMotionV22 = {
       status: () => ({
-        version: '35', reducedMotion: reduced.matches,
+        version: '38', reducedMotion: reduced.matches,
         wheelEventsHandled: handled, pointerMoves: 0, cursorVisible: false,
         pageScroll: scroller.scrollTop,
         loading: document.body.classList.contains('loading')
       })
     };
-    console.info('[Reflexons] Smooth scroll V35 ready');
+    console.info('[Reflexons] Smooth scroll and hero cutout V38 ready');
   }
   if (document.readyState === 'loading') {
     document.addEventListener('DOMContentLoaded', start, {once:true});

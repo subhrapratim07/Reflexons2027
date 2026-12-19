@@ -938,6 +938,72 @@
     html body.rx-editorial .dock a.active,
     html body.rx-editorial .reg-state.available {color:#fff;}
     @media print {html body.rx-editorial::after {display:none;}}
+
+    /* Section rhythm: give each chapter a breathing interval without changing
+       its content, columns, gallery movement or hero wordmark. */
+    html body.rx-editorial > :is(#explore,#events,#reunion,#schedule,#register,#gallery,#committee,#sponsors,#faq,#contact),
+    html body.rx-editorial > :is(.rx-feature-film,.bigband,.foot) {
+      --rx-section-space:clamp(72px,9vw,142px);
+      padding-block:var(--rx-section-space);
+      border-top:1px solid transparent;
+      border-image:linear-gradient(90deg,transparent 2%,#ffffff20 22%,#a50e254d 50%,#ffffff20 78%,transparent 98%) 1;
+    }
+    /* Keep the red event ticker at the section boundary. */
+    html body.rx-editorial > #events {padding-top:0;}
+    html body.rx-editorial > #events > h2 {
+      margin-top:clamp(54px,6.5vw,100px);
+    }
+    html body.rx-editorial > :is(#committee,#sponsors,#faq,#contact) {
+      --rx-section-space:clamp(64px,7.5vw,116px);
+    }
+    html body.rx-editorial > .foot {
+      padding-block:clamp(60px,7vw,104px) clamp(28px,4vw,54px);
+    }
+    html body.rx-editorial > .rx-feature-film,
+    html body.rx-editorial > .bigband {
+      border-bottom:0;
+    }
+    html body.rx-editorial section[id]:not(#explore) > h2 {
+      margin-bottom:clamp(28px,3.8vw,56px);
+    }
+    html body.rx-editorial .rx-interlude.rx-photo-stack {
+      margin-block:clamp(56px,8vw,116px);
+    }
+    html body.rx-editorial #explore .explore-layout {
+      row-gap:clamp(32px,5vw,72px);
+    }
+    @media(max-width:680px) {
+      html body.rx-editorial > :is(#explore,#events,#reunion,#schedule,#register,#gallery,#committee,#sponsors,#faq,#contact),
+      html body.rx-editorial > :is(.rx-feature-film,.bigband) {
+        --rx-section-space:clamp(60px,11vw,84px);
+      }
+      html body.rx-editorial > #events > h2 {margin-top:46px;}
+      html body.rx-editorial .rx-interlude.rx-photo-stack {margin-block:60px;}
+    }
+
+    /* Chapter titles remain readable by default. Start the entrance just
+       before they reach the viewport; never hide headings awaiting JS. */
+    .rx-scroll-title.rx-title-enter:not(.rx-title-group),
+    .rx-scroll-title.rx-title-enter.rx-title-group > :is(.rx-about-line,.bb) {
+      animation:rxChapterTitle .92s cubic-bezier(.16,1,.3,1) backwards;
+    }
+    .rx-scroll-title.rx-title-enter.rx-title-group > :is(.rx-about-line,.bb) + :is(.rx-about-line,.bb) {
+      animation-delay:.13s;
+    }
+    @keyframes rxChapterTitle {
+      from {opacity:0;transform:translate3d(0,24px,0);clip-path:inset(0 -8px 100%);}
+      to {opacity:1;transform:translate3d(0,0,0);clip-path:inset(-12px -12px -12px);}
+    }
+    @media(prefers-reduced-motion:reduce), print {
+      .rx-scroll-title.rx-title-enter,
+      .rx-scroll-title.rx-title-enter > :is(.rx-about-line,.bb) {
+        animation:none!important;
+      }
+    }
+    body.motion-paused .rx-scroll-title.rx-title-enter,
+    body.motion-paused .rx-scroll-title.rx-title-enter > :is(.rx-about-line,.bb) {
+      animation:none!important;
+    }
   `;
   document.head.appendChild(css);
 
@@ -1067,7 +1133,7 @@
 
     // Existing About section becomes an image/text spread and clean jump menu.
     const layout=document.querySelector('#explore .explore-layout');
-    const visuals=[filmFrame],texts=[filmTitle,...document.querySelectorAll("section[id] > h2")];
+    const visuals=[filmFrame],texts=[];
     if(layout && about) {
       const photo=stack('rx-about-visual',archive.about);
       layout.insertBefore(photo,about);
@@ -1075,7 +1141,7 @@
       const aboutTitle=about.querySelector('h2');
       if(aboutTitle){
         aboutTitle.innerHTML='<span class="rx-about-line">ONE <em>DEPARTMENT.</em></span><span class="rx-about-line">MANY <em>GENERATIONS.</em></span>';
-        texts.push(aboutTitle);
+        aboutTitle.classList.add('rx-title-group');
       }
     }
 
@@ -1089,7 +1155,7 @@
       words.append(...rows);
       spread.append(words,photo);
       band.replaceChildren(spread);
-      visuals.push(photo);texts.push(words);
+      visuals.push(photo);words.classList.add('rx-title-group');
     }
     const reunion=document.getElementById('reunion');
     if(reunion) {
@@ -1117,7 +1183,7 @@
       setTimeout(playIntro,3800); // fail-safe, never blocks page content
     }
     // Main section headings and meaningful introduction text enter as they scroll into view.
-    texts.push(...document.querySelectorAll('#explore .about-fest > p, #explore .about-fest .fest-facts, #events .section-note, #reunion .reunion-invite h3, #reunion .reunion-invite > p, #register .registration-card h3, #register .registration-card > p, #contact .location-card h3'));
+    texts.push(...document.querySelectorAll('#explore .about-fest > p, #explore .about-fest .fest-facts, #events .section-note, #reunion .reunion-invite > p, #register .registration-card > p'));
     // Do not hide unfinished content: the animation plays only on entry.
     if('IntersectionObserver' in window) {
       const watcher=new IntersectionObserver(entries=>{
@@ -1131,6 +1197,31 @@
         });
       },{threshold:.12});
       [...visuals,...texts].filter(Boolean).forEach(el=>watcher.observe(el));
+
+      // Animate the editorial headlines independently of card/photo reveals.
+      // The hero h1 is intentionally excluded: its approved cutout and intro
+      // are managed separately by the original effects script.
+      const titleWatcher=new IntersectionObserver(entries=>{
+        entries.forEach(entry=>{
+          if(!entry.isIntersecting)return;
+          if(!document.body.classList.contains('motion-paused') &&
+             !matchMedia('(prefers-reduced-motion:reduce)').matches) {
+            entry.target.classList.add('rx-title-enter');
+          }
+          titleWatcher.unobserve(entry.target);
+        });
+      },{rootMargin:'0px 0px 24px 0px',threshold:0});
+      const headingSelector=[
+        'section[id] > h2', '.rx-film-title', '.rx-band-words',
+        '#explore .about-fest h2', '#reunion .rx-overview-heading',
+        '#reunion .reunion-invite h3', '#register .registration-card h3',
+        '#contact h3'
+      ].join(',');
+      document.querySelectorAll(headingSelector).forEach(el=>{
+        if(el.closest('#home'))return;
+        el.classList.add('rx-scroll-title');
+        titleWatcher.observe(el);
+      });
     }
 
   }
