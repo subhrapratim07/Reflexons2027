@@ -1063,6 +1063,47 @@
       }
     }
 
+    /* A physical-looking matte shutter slides away from each event card.
+       The card itself is never translated, masked or hidden, preserving
+       hover tilt, hit targets, lazy posters, layout, and the details popup. */
+    html body.rx-editorial #events #grid .ev.rx-card-enter::after {
+      content:"";position:absolute;inset:0;z-index:12;pointer-events:none;
+      background:linear-gradient(155deg,#23191d 0%,#191719 52%,#35151b 100%);
+      border-bottom:2px solid #df1926;
+      transform:translate3d(0,-105%,0);
+      animation:rxEventShutter .72s cubic-bezier(.65,.05,.22,1) backwards;
+      animation-delay:var(--rx-card-delay,0ms);
+    }
+    html body.rx-editorial #events #grid .ev.rx-card-enter .info {
+      animation:rxEventInfo .62s cubic-bezier(.16,1,.3,1) backwards;
+      animation-delay:calc(var(--rx-card-delay,0ms) + 100ms);
+    }
+    @keyframes rxEventShutter {
+      from {transform:translate3d(0,0,0);}
+      to {transform:translate3d(0,-105%,0);}
+    }
+    @keyframes rxEventInfo {
+      from {transform:translate3d(0,13px,0);opacity:.35;}
+      to {transform:translate3d(0,0,0);opacity:1;}
+    }
+    /* Keyboard users may interact before the shutter finishes. */
+    html body.rx-editorial #events #grid .ev.rx-card-enter:focus-visible::after,
+    body.motion-paused #events #grid .ev.rx-card-enter::after {
+      display:none!important;animation:none!important;
+    }
+    html body.rx-editorial #events #grid .ev.rx-card-enter:focus-visible .info,
+    body.motion-paused #events #grid .ev.rx-card-enter .info {
+      animation:none!important;
+    }
+    @media(prefers-reduced-motion:reduce), print {
+      html body.rx-editorial #events #grid .ev.rx-card-enter::after {
+        display:none!important;animation:none!important;
+      }
+      html body.rx-editorial #events #grid .ev.rx-card-enter .info {
+        animation:none!important;
+      }
+    }
+
     /* Chapter titles remain readable by default. Start the entrance just
        before they reach the viewport; never hide headings awaiting JS. */
     .rx-scroll-title.rx-title-enter:not(.rx-title-group),
@@ -1136,6 +1177,58 @@
     }
     return group;
   }
+  function setupEventShutters(){
+    const grid=document.getElementById('grid');
+    if(!grid||!('IntersectionObserver' in window))return;
+    const reduced=matchMedia('(prefers-reduced-motion:reduce)');
+    const armed=new Set();
+    const observed=new WeakSet();
+    const enabled=()=>!reduced.matches&&!document.body.classList.contains('motion-paused');
+    function clear(card){
+      card.classList.remove('rx-card-enter');
+      card.style.removeProperty('--rx-card-delay');
+    }
+    const watcher=new IntersectionObserver(entries=>{
+      // Process a visible row together with a bounded left-to-right stagger.
+      const visible=entries.filter(e=>e.isIntersecting&&grid.contains(e.target))
+        .sort((a,b)=>a.boundingClientRect.top-b.boundingClientRect.top||
+          a.boundingClientRect.left-b.boundingClientRect.left);
+      let rowTop=null,column=0;
+      visible.forEach(entry=>{
+        const card=entry.target;
+        if(!armed.has(card))return;
+        armed.delete(card);watcher.unobserve(card);
+        const top=entry.boundingClientRect.top;
+        if(rowTop===null||Math.abs(top-rowTop)>12){rowTop=top;column=0;}
+        if(enabled()){
+          card.style.setProperty('--rx-card-delay',Math.min(column*60,180)+'ms');
+          card.classList.add('rx-card-enter');
+        }
+        column++;
+      });
+    },{rootMargin:'0px 0px 36px 0px',threshold:.04});
+    function sync(){
+      // Filters and search replace grid children; unobserve detached cards.
+      armed.forEach(card=>{
+        if(!grid.contains(card)){watcher.unobserve(card);armed.delete(card);}
+      });
+      grid.querySelectorAll('.ev').forEach(card=>{
+        if(observed.has(card))return;
+        observed.add(card);armed.add(card);watcher.observe(card);
+      });
+    }
+    grid.addEventListener('animationend',e=>{
+      if(e.animationName==='rxEventInfo'&&e.target.closest('.ev')){
+        clear(e.target.closest('.ev'));
+      }
+    });
+    reduced.addEventListener?.('change',()=>{
+      if(reduced.matches)grid.querySelectorAll('.rx-card-enter').forEach(clear);
+    });
+    if('MutationObserver' in window)new MutationObserver(sync).observe(grid,{childList:true});
+    sync();
+  }
+
   function init() {
     const home=document.getElementById('home');
     const inner=home?.querySelector('.hero-in');
@@ -1147,6 +1240,7 @@
     const ctas=inner?.querySelector('.ctas');
     if (!inner || !video || !title || !tag || !count || !note || !ctas) return;
     document.body.classList.add('rx-editorial');
+    setupEventShutters();
     const mobileDock=document.getElementById('dock');
     if(mobileDock){
       const syncDock=()=>{
