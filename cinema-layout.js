@@ -1127,7 +1127,7 @@
     .rx-montage-stage {
       position:absolute;inset:0;width:100%;height:100%;z-index:2;isolation:isolate;overflow:hidden;
     }
-    /* Five full-width film bands, each showing a different photograph.
+    /* Eight narrow full-width film bands, each showing a different photograph.
        The fixed band clips a large centered image detail, never a whole photo. */
     .rx-montage-shot {
       position:absolute;inset:0;margin:0;overflow:hidden;background:transparent;
@@ -1136,7 +1136,7 @@
     .rx-montage-slice {
       position:absolute;left:0;right:0;top:var(--band-top);height:var(--band-height);
       overflow:hidden;isolation:isolate;
-      animation:rxMontageCurtain .60s cubic-bezier(.73,0,.22,1) both;
+      animation:rxMontageCurtain .46s cubic-bezier(.73,0,.22,1) both;
       animation-delay:var(--strip-delay);
     }
     .rx-montage-slice::before {
@@ -1153,7 +1153,7 @@
     /* The first band set reveals out of the dark loading screen; no full
        photograph or final tiled collage is inserted at any point. */
     .rx-montage-shot.rx-montage-first .rx-montage-slice {
-      animation-duration:.68s;
+      animation-duration:.52s;
     }
     .rx-montage-wait {
       position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
@@ -1178,8 +1178,8 @@
       #rx-opening-montage:not(.rx-intro-opt-in) {display:none!important;}
       /* An explicit ?intro=1 request opts into this opener only. */
       #rx-opening-montage.rx-intro-opt-in {transition-duration:.52s!important;}
-      #rx-opening-montage.rx-intro-opt-in .rx-montage-slice {animation-duration:.60s!important;}
-      #rx-opening-montage.rx-intro-opt-in .rx-montage-first .rx-montage-slice {animation-duration:.68s!important;}
+      #rx-opening-montage.rx-intro-opt-in .rx-montage-slice {animation-duration:.46s!important;}
+      #rx-opening-montage.rx-intro-opt-in .rx-montage-first .rx-montage-slice {animation-duration:.52s!important;}
     }
     @media print {#rx-opening-montage {display:none!important;}}
 
@@ -1376,7 +1376,7 @@
         ownsLock=false,observer=null,released=false,deadline=false,reason='preloading';
     const inerted=[];let previousFocus=null;
     const ready=()=>pool.records.filter(p=>p.state==='ready'||p.state==='processing');
-    const status=()=>({version:46,phase:reason,loaded:ready().length,optimized:pool.records.filter(p=>p.normalized).length,introOptIn,
+    const status=()=>({version:47,phase:reason,loaded:ready().length,optimized:pool.records.filter(p=>p.normalized).length,introOptIn,
       pending:pool.records.filter(p=>p.state==='loading'||p.state==='processing').map(p=>p.path),
       missing:pool.records.filter(p=>p.state==='missing').map(p=>p.path),
       reducedMotion:reduced.matches,hash:location.hash});
@@ -1460,7 +1460,7 @@
       const frame=make('figure','rx-montage-shot');
       if(index===0)frame.classList.add('rx-montage-first');
       const n=photos.length;
-      const sizes=n>=5?[12,22,27,23,16]:n===4?[19,31,28,22]:n===3?[27,42,31]:[47,53];
+      const sizes=n===8?[9,14,12,16,11,15,10,13]:Array.from({length:n},(_,i)=>Math.floor((i+1)*100/n)-Math.floor(i*100/n));
       const stride=n>=4?3:1;
       let top=0;
       sizes.forEach((height,k)=>{
@@ -1468,7 +1468,7 @@
         strip.style.setProperty('--strip-image','url("'+photo.src.replace(/"/g,'%22')+'")');
         strip.style.setProperty('--band-top',top+'%');
         strip.style.setProperty('--band-height',height+'%');
-        strip.style.setProperty('--strip-delay',((index%2===0?k:sizes.length-1-k)*62)+'ms');
+        strip.style.setProperty('--strip-delay',((index%2===0?k:sizes.length-1-k)*32)+'ms');
         const fromRight=(k+index)%2===1;
         strip.style.setProperty('--curtain-right',fromRight?'0%':'100%');
         strip.style.setProperty('--curtain-left',fromRight?'100%':'0%');
@@ -1498,10 +1498,10 @@
       // Staggered curtain waves show all available photographs in cropped
       // fragments. Hold the last mixed image for a moment and dissolve
       // directly into the existing text-only hero (no collage stage).
-      const waves=photos.length>=6?6:Math.max(3,photos.length+1);
-      const cadence=510;
+      const waves=3;
+      const cadence=440;
       for(let i=0;i<waves;i++)later(()=>addCurtainWave(photos,i),i*cadence);
-      later(()=>finish(false),(waves-1)*cadence+1050);
+      later(()=>finish(false),(waves-1)*cadence+880);
     }
     function release(){
       if(released||finished)return;
