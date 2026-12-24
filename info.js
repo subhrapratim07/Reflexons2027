@@ -57,7 +57,7 @@
       ['Facebook','https://www.facebook.com/share/1HhwyvwhkU/'],
       ['YouTube','https://youtube.com/@reflexonscucse?si=oB5ry2H2RIF3vcLU'],
       ['LinkedIn',''],
-      ['WhatsApp','']
+      ['WhatsApp','https://whatsapp.com/channel/0029VbBQlru9sBI2FxPFSA35']
     ]
   };
   // Replace pending answers after the organising committee confirms them.
